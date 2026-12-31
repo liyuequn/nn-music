@@ -29,12 +29,19 @@ export interface DeviceContextSnapshot {
   localTrackCount?: number
   playlists?: Array<{ name: string; count: number }>
   recentTracks?: Array<{ videoId: string; title: string; artist: string }>
+  userMemories?: string[]
+}
+
+export interface HydrateContextPayload {
+  memories?: string[]
+  recentTurns?: Array<{ role: 'user' | 'assistant'; text: string }>
 }
 
 export interface FreeMusicRuntimeController {
   readonly bridge: NativeBridge
   readonly ctx: Context
   configure(patch: Partial<DeepSeekMobileConfig> & { model?: string }): Promise<void>
+  hydrateContext(payload: HydrateContextPayload): void
   sendMessage(text: string, deviceContext?: DeviceContextSnapshot): Promise<void>
   cancel(): void
   resetSession(): Promise<void>
@@ -81,6 +88,8 @@ export async function createFreeMusicRuntime(
 
   let activeAgent: Agent | null = null
   let sessionCounter = 0
+  let savedMemories: string[] = []
+  let pendingPriorTurns: Array<{ role: 'user' | 'assistant'; text: string }> = []
 
   // Forward live DSH Agent lifecycle & streaming chunks to Swift UI
   ctx.on('agent/status', ({ agent, status }) => {
@@ -194,10 +203,36 @@ export async function createFreeMusicRuntime(
         await controller.resetSession()
       }
     },
+    hydrateContext(payload) {
+      if (Array.isArray(payload.memories)) {
+        savedMemories = payload.memories.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      }
+      if (Array.isArray(payload.recentTurns)) {
+        pendingPriorTurns = payload.recentTurns.slice(-16)
+      }
+    },
     async sendMessage(text, deviceContext) {
       const agent = await ensureAgent()
       let fullText = text.trim()
       if (!fullText) return
+
+      const extraSections: string[] = []
+
+      // On the first turn after app restart, attach recent persisted chat turns so DSH keeps continuity
+      if (pendingPriorTurns.length > 0) {
+        const transcript = pendingPriorTurns
+          .map((t) => `${t.role === 'user' ? '用户' : 'DSH'}：${t.text.slice(0, 300)}`)
+          .join('\n')
+        extraSections.push(`<prior_conversation>\n以下是 App 重启前的最近对话记录（供延续上下文参考）：\n${transcript}\n</prior_conversation>`)
+        pendingPriorTurns = []
+      }
+
+      const activeMemories = (deviceContext?.userMemories && deviceContext.userMemories.length > 0)
+        ? deviceContext.userMemories
+        : savedMemories
+      if (activeMemories.length > 0) {
+        extraSections.push(`<user_memory>\n${activeMemories.map((m) => `- ${m}`).join('\n')}\n</user_memory>`)
+      }
 
       if (deviceContext) {
         const lines: string[] = []
@@ -226,7 +261,11 @@ export async function createFreeMusicRuntime(
             .join('、')
           lines.push(`近期本地曲目：${sample}`)
         }
-        fullText = `${fullText}\n\n<device_context>\n${lines.join('\n')}\n</device_context>`
+        extraSections.push(`<device_context>\n${lines.join('\n')}\n</device_context>`)
+      }
+
+      if (extraSections.length > 0) {
+        fullText = `${fullText}\n\n${extraSections.join('\n\n')}`
       }
 
       agent.followup(createUserMessage({
@@ -238,6 +277,7 @@ export async function createFreeMusicRuntime(
       activeAgent?.cancel({ kind: 'user' })
     },
     async resetSession() {
+      pendingPriorTurns = []
       if (activeAgent) {
         activeAgent.cancel({ kind: 'user' })
         await activeAgent.whenIdle().catch(() => {})

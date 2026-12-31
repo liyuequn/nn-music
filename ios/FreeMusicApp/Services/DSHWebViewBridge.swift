@@ -109,6 +109,14 @@ final class DSHWebViewBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
         callJS("window.FreeMusicDSH?.configure(\(jsonLiteral(payload)))")
     }
 
+    func hydrateContext(memories: [String], recentTurns: [[String: String]]) {
+        let payload: [String: Any] = [
+            "memories": memories,
+            "recentTurns": recentTurns
+        ]
+        callJS("window.FreeMusicDSH?.hydrateContext(\(jsonLiteral(payload)))")
+    }
+
     func sendMessage(_ text: String, deviceContext: [String: Any]) {
         callJS("window.FreeMusicDSH?.sendMessage(\(jsonLiteral(text)), \(jsonLiteral(deviceContext)))")
     }

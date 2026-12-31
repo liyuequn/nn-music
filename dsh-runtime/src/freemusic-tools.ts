@@ -22,6 +22,7 @@ export const FREEMUSIC_SYSTEM_PROMPT = `你是「妞妞音乐」iPhone App 里�
    - 播控与模式：player_control 支持播放本地曲目、插播下一首、加入队列、全部顺序/随机播放、暂停/继续、切歌、seek 跳转进度、切换单曲循环/列表循环/随机播放、查看/清空播放队列、设置睡眠定时（多少分钟后停或播完当前这首停）。
    - 歌单全管理：playlist_manage 支持查看歌单明细、新建、添加/移除曲目、重命名、删除、播放歌单。
    - 歌曲维护：track_update 可修改本地歌曲的歌名或歌手；fetch_lyrics 可为指定歌曲（或当前播放曲目）重新联网匹配时间轴歌词。
+   - 长期听歌记忆：memory_manage 可持久化记住用户的音乐偏好（如喜欢的歌手、曲风、跑步/睡前场景习惯、偏好的音源或版本规则）。当用户明确表达偏好或要求“记住…”时，主动调用 memory_manage(action="save") 存下来；回复与选歌时优先遵循 <user_memory> 中的长期记忆。
 5. 简洁真诚反馈：下载成功后顺手告知是从哪个源（如 B站 / YouTube）下的，用自然温暖、简洁的中文回复用户。`
 
 export function registerFreeMusicTools(ctx: Context, bridge: NativeBridge): void {
@@ -217,6 +218,32 @@ export function registerFreeMusicTools(ctx: Context, bridge: NativeBridge): void
     async execute(args, exec) {
       const result = await bridge.invokeTool('fetch_lyrics', {
         ...(args.video_id !== undefined ? { video_id: args.video_id } : {}),
+      }, exec.signal)
+      return typeof result === 'string' ? result : JSON.stringify(result)
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'memory_manage',
+    description: '管理用户的长期听歌记忆与偏好（永久保存在 iPhone 本地，跨会话跨重启保留）。支持查看全部记忆、保存新偏好、删除过时记忆。',
+    parameters: {
+      action: {
+        type: 'string',
+        required: true,
+        description: '动作：list（列出全部记忆） | save（保存一条新记忆） | delete（按内容或 ID 删除一条记忆）',
+      },
+      fact: { type: 'string', description: 'save 时要记住的简明偏好（例如“喜欢周杰伦早期原版，不要翻唱”），或 delete 时的匹配关键词' },
+      memory_id: { type: 'string', description: 'delete 时可选指定的记忆 ID' },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args, exec) {
+      const result = await bridge.invokeTool('memory_manage', {
+        action: args.action,
+        ...(args.fact !== undefined ? { fact: args.fact } : {}),
+        ...(args.memory_id !== undefined ? { memory_id: args.memory_id } : {}),
       }, exec.signal)
       return typeof result === 'string' ? result : JSON.stringify(result)
     },

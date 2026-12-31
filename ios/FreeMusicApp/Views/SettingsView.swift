@@ -48,6 +48,33 @@ struct SettingsView: View {
                         }
                     }
 
+                    NavigationLink {
+                        MemorySettingsView()
+                            .environmentObject(coordinator)
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color.orange, Color(red: 1.0, green: 0.24, blue: 0.55)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 30, height: 30)
+                                Image(systemName: "brain.head.profile")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                            }
+                            Text("DSH 听歌记忆")
+                            Spacer()
+                            Text("\(coordinator.memories.count) 条")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
                     LabeledContent {
                         HStack(spacing: 6) {
                             Circle()
@@ -288,5 +315,58 @@ private struct DeepSeekSettingsView: View {
         } catch {
             modelsFetchMessage = "拉取模型失败：\(error.localizedDescription)"
         }
+    }
+}
+
+private struct MemorySettingsView: View {
+    @EnvironmentObject var coordinator: AppCoordinator
+    @State private var newFact = ""
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 8) {
+                    TextField("添加偏好（如：喜欢周杰伦原版）", text: $newFact)
+                    Button("添加") {
+                        coordinator.addMemory(newFact)
+                        newFact = ""
+                    }
+                    .disabled(newFact.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } header: {
+                Text("手动添加听歌偏好")
+            } footer: {
+                Text("平时直接对 DSH 说「记住我喜欢…」，它也会自动帮你存到这里，杀后台或开新对话都不会丢失。")
+            }
+
+            Section("已保存的记忆 (\(coordinator.memories.count))") {
+                if coordinator.memories.isEmpty {
+                    Text("还没有保存听歌记忆，试着跟 DSH 说一句「记住我跑步喜欢听节奏快的粤语歌」吧！")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(coordinator.memories) { item in
+                        Text(item.fact)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    coordinator.deleteMemory(id: item.id)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+            }
+
+            Section("对话记录") {
+                LabeledContent("当前保存消息数", value: "\(coordinator.messages.count) 条")
+                Button("清空历史对话记录", role: .destructive) {
+                    coordinator.resetChat()
+                }
+            }
+        }
+        .contentMargins(.bottom, 130, for: .scrollContent)
+        .navigationTitle("DSH 听歌记忆")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

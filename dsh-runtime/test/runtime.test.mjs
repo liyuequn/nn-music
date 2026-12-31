@@ -197,6 +197,7 @@ async function run() {
     assert.deepEqual(toolNames, [
       'fetch_lyrics',
       'library_search',
+      'memory_manage',
       'music_download_and_play',
       'music_search',
       'player_control',

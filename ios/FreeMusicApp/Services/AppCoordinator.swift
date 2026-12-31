@@ -3,39 +3,10 @@ import Foundation
 import FreeMusicCore
 import SwiftUI
 
-struct ToolCardItem: Identifiable {
-    let id: String
-    let name: String
-    var title: String
-    var subtitle: String
-    var status: Status
-    var videoId: String?
-
-    enum Status {
-        case running
-        case success
-        case failed
-    }
-}
-
-struct ChatBubbleMessage: Identifiable {
-    let id = UUID()
-    let role: Role
-    var text: String
-    var reasoning: String = ""
-    var toolCards: [ToolCardItem] = []
-    let timestamp = Date()
-
-    enum Role {
-        case user
-        case assistant
-        case systemError
-    }
-}
-
 @MainActor
 final class AppCoordinator: ObservableObject {
     let repository: LibraryRepository
+    let chatMemoryStore: ChatMemoryStore
     let musicClient: MultiSourceMusicClient
     let lyricsService: LyricsService
     let downloadManager: TrackDownloadManager
@@ -45,6 +16,7 @@ final class AppCoordinator: ObservableObject {
     @Published var tracks: [LocalTrack] = []
     @Published var playlists: [LocalPlaylist] = []
     @Published var messages: [ChatBubbleMessage] = []
+    @Published var memories: [UserMemoryItem] = []
     @Published var isAgentRunning: Bool = false
     @Published var isDSHReady: Bool = false
 
@@ -62,6 +34,7 @@ final class AppCoordinator: ObservableObject {
         let baseDir = docs.appendingPathComponent("FreeMusic", isDirectory: true)
         let repo = try! LibraryRepository(baseDirectory: baseDir)
         self.repository = repo
+        self.chatMemoryStore = ChatMemoryStore(baseDirectory: baseDir)
         self.musicClient = MultiSourceMusicClient()
         self.lyricsService = LyricsService()
         self.downloadManager = TrackDownloadManager(repository: repo)
@@ -69,13 +42,62 @@ final class AppCoordinator: ObservableObject {
         self.dshBridge = DSHWebViewBridge()
 
         reloadLibrary()
+        self.memories = chatMemoryStore.loadMemories()
+        let savedMessages = chatMemoryStore.loadMessages()
+        if savedMessages.isEmpty {
+            self.messages = [Self.welcomeMessage()]
+        } else {
+            self.messages = savedMessages
+        }
+
         wireDSHBridge()
         observeCurrentTrackForLyrics()
+    }
 
-        messages.append(ChatBubbleMessage(
+    private static func welcomeMessage() -> ChatBubbleMessage {
+        ChatBubbleMessage(
             role: .assistant,
-            text: "嗨！我是「妞妞音乐」内置的 DSH 音乐助手。\n你可以按住下方按钮直接说话，或者轻点打字告诉我：\n「帮我下首周杰伦的晴天」「全库随机播放」「15分钟后停」「帮我把周杰伦的歌建个歌单」"
-        ))
+            text: "嗨！我是「妞妞音乐」内置的 DSH 音乐助手。\n你可以按住下方按钮直接说话，或者轻点打字告诉我：\n「帮我下首周杰伦的晴天」「全库随机播放」「记住我喜欢粤语原版」"
+        )
+    }
+
+    private func persistChatMessages() {
+        chatMemoryStore.saveMessages(messages)
+    }
+
+    func addMemory(_ fact: String) {
+        let trimmed = fact.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !memories.contains(where: { $0.fact == trimmed }) {
+            memories.insert(UserMemoryItem(fact: trimmed), at: 0)
+            chatMemoryStore.saveMemories(memories)
+            syncContextToDSH(includePriorTurns: false)
+        }
+    }
+
+    func deleteMemory(id: String) {
+        memories.removeAll { $0.id == id }
+        chatMemoryStore.saveMemories(memories)
+        syncContextToDSH(includePriorTurns: false)
+    }
+
+    private func syncContextToDSH(includePriorTurns: Bool) {
+        let memStrings = memories.map(\.fact)
+        let turns: [[String: String]]
+        if includePriorTurns {
+            turns = messages
+                .filter { ($0.role == .user || $0.role == .assistant) && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .suffix(16)
+                .map { msg in
+                    [
+                        "role": msg.role == .user ? "user" : "assistant",
+                        "text": msg.text
+                    ]
+                }
+        } else {
+            turns = []
+        }
+        dshBridge.hydrateContext(memories: memStrings, recentTurns: turns)
     }
 
     private func observeCurrentTrackForLyrics() {
@@ -147,6 +169,7 @@ final class AppCoordinator: ObservableObject {
             "localTrackCount": tracks.count,
             "playbackMode": player.playbackMode.displayName,
             "playlists": playlists.map { ["name": $0.name, "count": $0.trackIds.count] },
+            "userMemories": memories.map(\.fact),
             "recentTracks": tracks.prefix(15).map { [
                 "videoId": $0.videoId,
                 "title": $0.title,
@@ -167,21 +190,25 @@ final class AppCoordinator: ObservableObject {
             ]
         }
 
+        persistChatMessages()
         dshBridge.sendMessage(trimmed, deviceContext: deviceContext)
     }
 
     func cancelAgent() {
         dshBridge.cancel()
+        persistChatMessages()
     }
 
     func resetChat() {
         dshBridge.resetSession()
+        chatMemoryStore.clearMessages()
         messages = [
             ChatBubbleMessage(
                 role: .assistant,
-                text: "已开启新会话！按住说话或轻点打字，想听什么尽管吩咐我～"
+                text: "已开启新会话（你的长期听歌记忆依然保留）。按住说话或轻点打字，想听什么尽管吩咐我～"
             )
         ]
+        syncContextToDSH(includePriorTurns: false)
     }
 
     func deleteTrack(_ track: LocalTrack) {
@@ -217,9 +244,13 @@ final class AppCoordinator: ObservableObject {
         case .ready:
             isDSHReady = true
             syncSettingsToDSH()
+            syncContextToDSH(includePriorTurns: messages.count > 1)
 
         case .status(let status):
             isAgentRunning = (status == "running")
+            if status == "idle" {
+                persistChatMessages()
+            }
 
         case .textDelta(let delta):
             let idx = ensureAssistantBubbleIndex()
@@ -258,11 +289,12 @@ final class AppCoordinator: ObservableObject {
             }
 
         case .assistantMessage:
-            break
+            persistChatMessages()
 
         case .error(let msg):
             isAgentRunning = false
             messages.append(ChatBubbleMessage(role: .systemError, text: msg))
+            persistChatMessages()
         }
     }
 
@@ -312,6 +344,10 @@ final class AppCoordinator: ObservableObject {
             return ToolCardItem(id: callId, name: name, title: "更新歌曲信息", subtitle: "修改歌名/歌手...", status: .running)
         case "fetch_lyrics":
             return ToolCardItem(id: callId, name: name, title: "匹配滚动歌词", subtitle: "从 LRCLIB 拉取时间轴歌词...", status: .running)
+        case "memory_manage":
+            let act = (args["action"] as? String) ?? ""
+            let title = act == "save" ? "记录听歌偏好" : (act == "delete" ? "清理听歌记忆" : "读取听歌记忆")
+            return ToolCardItem(id: callId, name: name, title: title, subtitle: (args["fact"] as? String) ?? "同步本地记忆库...", status: .running)
         default:
             return ToolCardItem(id: callId, name: name, title: name, subtitle: "执行中...", status: .running)
         }
@@ -515,6 +551,37 @@ final class AppCoordinator: ObservableObject {
                 "lineCount": LRCParser.parse(fetched.content).count,
                 "message": fetched.isSynced ? "已匹配并保存时间轴滚动歌词" : "已匹配并保存纯文本歌词"
             ]
+
+        case "memory_manage":
+            let action = (args["action"] as? String) ?? "list"
+            switch action {
+            case "list":
+                let list: [[String: Any]] = memories.map { ["id": $0.id, "fact": $0.fact] }
+                return ["ok": true, "count": list.count, "memories": list, "message": "共有 \(list.count) 条长期听歌记忆"]
+            case "save":
+                let fact = ((args["fact"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !fact.isEmpty else {
+                    return ["ok": false, "message": "记忆内容不能为空"]
+                }
+                addMemory(fact)
+                return ["ok": true, "message": "已记住：\(fact)"]
+            case "delete":
+                let targetId = args["memory_id"] as? String
+                let targetFact = (args["fact"] as? String) ?? ""
+                let before = memories.count
+                if let targetId, !targetId.isEmpty {
+                    memories.removeAll { $0.id == targetId }
+                } else if !targetFact.isEmpty {
+                    let norm = TrackRanker.normalize(targetFact)
+                    memories.removeAll { TrackRanker.normalize($0.fact).contains(norm) }
+                }
+                let removed = before - memories.count
+                chatMemoryStore.saveMemories(memories)
+                syncContextToDSH(includePriorTurns: false)
+                return ["ok": removed > 0, "message": removed > 0 ? "已删除 \(removed) 条记忆" : "未找到匹配的记忆"]
+            default:
+                return ["ok": false, "message": "未知记忆动作: \(action)"]
+            }
 
         default:
             return ["ok": false, "message": "未知工具: \(name)"]

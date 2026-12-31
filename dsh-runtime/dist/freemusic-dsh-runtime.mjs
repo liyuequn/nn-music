@@ -27031,6 +27031,7 @@ var FREEMUSIC_SYSTEM_PROMPT = `\u4F60\u662F\u300C\u599E\u599E\u97F3\u4E50\u300Di
    - \u64AD\u63A7\u4E0E\u6A21\u5F0F\uFF1Aplayer_control \u652F\u6301\u64AD\u653E\u672C\u5730\u66F2\u76EE\u3001\u63D2\u64AD\u4E0B\u4E00\u9996\u3001\u52A0\u5165\u961F\u5217\u3001\u5168\u90E8\u987A\u5E8F/\u968F\u673A\u64AD\u653E\u3001\u6682\u505C/\u7EE7\u7EED\u3001\u5207\u6B4C\u3001seek \u8DF3\u8F6C\u8FDB\u5EA6\u3001\u5207\u6362\u5355\u66F2\u5FAA\u73AF/\u5217\u8868\u5FAA\u73AF/\u968F\u673A\u64AD\u653E\u3001\u67E5\u770B/\u6E05\u7A7A\u64AD\u653E\u961F\u5217\u3001\u8BBE\u7F6E\u7761\u7720\u5B9A\u65F6\uFF08\u591A\u5C11\u5206\u949F\u540E\u505C\u6216\u64AD\u5B8C\u5F53\u524D\u8FD9\u9996\u505C\uFF09\u3002
    - \u6B4C\u5355\u5168\u7BA1\u7406\uFF1Aplaylist_manage \u652F\u6301\u67E5\u770B\u6B4C\u5355\u660E\u7EC6\u3001\u65B0\u5EFA\u3001\u6DFB\u52A0/\u79FB\u9664\u66F2\u76EE\u3001\u91CD\u547D\u540D\u3001\u5220\u9664\u3001\u64AD\u653E\u6B4C\u5355\u3002
    - \u6B4C\u66F2\u7EF4\u62A4\uFF1Atrack_update \u53EF\u4FEE\u6539\u672C\u5730\u6B4C\u66F2\u7684\u6B4C\u540D\u6216\u6B4C\u624B\uFF1Bfetch_lyrics \u53EF\u4E3A\u6307\u5B9A\u6B4C\u66F2\uFF08\u6216\u5F53\u524D\u64AD\u653E\u66F2\u76EE\uFF09\u91CD\u65B0\u8054\u7F51\u5339\u914D\u65F6\u95F4\u8F74\u6B4C\u8BCD\u3002
+   - \u957F\u671F\u542C\u6B4C\u8BB0\u5FC6\uFF1Amemory_manage \u53EF\u6301\u4E45\u5316\u8BB0\u4F4F\u7528\u6237\u7684\u97F3\u4E50\u504F\u597D\uFF08\u5982\u559C\u6B22\u7684\u6B4C\u624B\u3001\u66F2\u98CE\u3001\u8DD1\u6B65/\u7761\u524D\u573A\u666F\u4E60\u60EF\u3001\u504F\u597D\u7684\u97F3\u6E90\u6216\u7248\u672C\u89C4\u5219\uFF09\u3002\u5F53\u7528\u6237\u660E\u786E\u8868\u8FBE\u504F\u597D\u6216\u8981\u6C42\u201C\u8BB0\u4F4F\u2026\u201D\u65F6\uFF0C\u4E3B\u52A8\u8C03\u7528 memory_manage(action="save") \u5B58\u4E0B\u6765\uFF1B\u56DE\u590D\u4E0E\u9009\u6B4C\u65F6\u4F18\u5148\u9075\u5FAA <user_memory> \u4E2D\u7684\u957F\u671F\u8BB0\u5FC6\u3002
 5. \u7B80\u6D01\u771F\u8BDA\u53CD\u9988\uFF1A\u4E0B\u8F7D\u6210\u529F\u540E\u987A\u624B\u544A\u77E5\u662F\u4ECE\u54EA\u4E2A\u6E90\uFF08\u5982 B\u7AD9 / YouTube\uFF09\u4E0B\u7684\uFF0C\u7528\u81EA\u7136\u6E29\u6696\u3001\u7B80\u6D01\u7684\u4E2D\u6587\u56DE\u590D\u7528\u6237\u3002`;
 function registerFreeMusicTools(ctx, bridge) {
   ctx.tools.register(defineTool({
@@ -27223,6 +27224,31 @@ function registerFreeMusicTools(ctx, bridge) {
       return typeof result === "string" ? result : JSON.stringify(result);
     }
   }));
+  ctx.tools.register(defineTool({
+    name: "memory_manage",
+    description: "\u7BA1\u7406\u7528\u6237\u7684\u957F\u671F\u542C\u6B4C\u8BB0\u5FC6\u4E0E\u504F\u597D\uFF08\u6C38\u4E45\u4FDD\u5B58\u5728 iPhone \u672C\u5730\uFF0C\u8DE8\u4F1A\u8BDD\u8DE8\u91CD\u542F\u4FDD\u7559\uFF09\u3002\u652F\u6301\u67E5\u770B\u5168\u90E8\u8BB0\u5FC6\u3001\u4FDD\u5B58\u65B0\u504F\u597D\u3001\u5220\u9664\u8FC7\u65F6\u8BB0\u5FC6\u3002",
+    parameters: {
+      action: {
+        type: "string",
+        required: true,
+        description: "\u52A8\u4F5C\uFF1Alist\uFF08\u5217\u51FA\u5168\u90E8\u8BB0\u5FC6\uFF09 | save\uFF08\u4FDD\u5B58\u4E00\u6761\u65B0\u8BB0\u5FC6\uFF09 | delete\uFF08\u6309\u5185\u5BB9\u6216 ID \u5220\u9664\u4E00\u6761\u8BB0\u5FC6\uFF09"
+      },
+      fact: { type: "string", description: "save \u65F6\u8981\u8BB0\u4F4F\u7684\u7B80\u660E\u504F\u597D\uFF08\u4F8B\u5982\u201C\u559C\u6B22\u5468\u6770\u4F26\u65E9\u671F\u539F\u7248\uFF0C\u4E0D\u8981\u7FFB\u5531\u201D\uFF09\uFF0C\u6216 delete \u65F6\u7684\u5339\u914D\u5173\u952E\u8BCD" },
+      memory_id: { type: "string", description: "delete \u65F6\u53EF\u9009\u6307\u5B9A\u7684\u8BB0\u5FC6 ID" }
+    },
+    output: {
+      schema: { type: "string" },
+      render: (_args, value) => [{ type: "text", text: value }]
+    },
+    async execute(args, exec) {
+      const result = await bridge.invokeTool("memory_manage", {
+        action: args.action,
+        ...args.fact !== void 0 ? { fact: args.fact } : {},
+        ...args.memory_id !== void 0 ? { memory_id: args.memory_id } : {}
+      }, exec.signal);
+      return typeof result === "string" ? result : JSON.stringify(result);
+    }
+  }));
 }
 
 // src/index.ts
@@ -27253,6 +27279,8 @@ async function createFreeMusicRuntime(options = {}) {
   registerFreeMusicTools(ctx, bridge);
   let activeAgent = null;
   let sessionCounter = 0;
+  let savedMemories = [];
+  let pendingPriorTurns = [];
   ctx.on("agent/status", ({ agent, status }) => {
     if (agent !== activeAgent) return;
     bridge.emitEvent({ type: "status", status });
@@ -27348,10 +27376,33 @@ async function createFreeMusicRuntime(options = {}) {
         await controller.resetSession();
       }
     },
+    hydrateContext(payload) {
+      if (Array.isArray(payload.memories)) {
+        savedMemories = payload.memories.filter((m) => typeof m === "string" && m.trim().length > 0);
+      }
+      if (Array.isArray(payload.recentTurns)) {
+        pendingPriorTurns = payload.recentTurns.slice(-16);
+      }
+    },
     async sendMessage(text, deviceContext) {
       const agent = await ensureAgent();
       let fullText = text.trim();
       if (!fullText) return;
+      const extraSections = [];
+      if (pendingPriorTurns.length > 0) {
+        const transcript = pendingPriorTurns.map((t) => `${t.role === "user" ? "\u7528\u6237" : "DSH"}\uFF1A${t.text.slice(0, 300)}`).join("\n");
+        extraSections.push(`<prior_conversation>
+\u4EE5\u4E0B\u662F App \u91CD\u542F\u524D\u7684\u6700\u8FD1\u5BF9\u8BDD\u8BB0\u5F55\uFF08\u4F9B\u5EF6\u7EED\u4E0A\u4E0B\u6587\u53C2\u8003\uFF09\uFF1A
+${transcript}
+</prior_conversation>`);
+        pendingPriorTurns = [];
+      }
+      const activeMemories = deviceContext?.userMemories && deviceContext.userMemories.length > 0 ? deviceContext.userMemories : savedMemories;
+      if (activeMemories.length > 0) {
+        extraSections.push(`<user_memory>
+${activeMemories.map((m) => `- ${m}`).join("\n")}
+</user_memory>`);
+      }
       if (deviceContext) {
         const lines = [];
         if (deviceContext.nowPlaying) {
@@ -27376,11 +27427,14 @@ async function createFreeMusicRuntime(options = {}) {
           const sample = deviceContext.recentTracks.slice(0, 15).map((t) => `${t.title}-${t.artist}[${t.videoId}]`).join("\u3001");
           lines.push(`\u8FD1\u671F\u672C\u5730\u66F2\u76EE\uFF1A${sample}`);
         }
+        extraSections.push(`<device_context>
+${lines.join("\n")}
+</device_context>`);
+      }
+      if (extraSections.length > 0) {
         fullText = `${fullText}
 
-<device_context>
-${lines.join("\n")}
-</device_context>`;
+${extraSections.join("\n\n")}`;
       }
       agent.followup(createUserMessage({
         content: [{ type: "text", text: fullText }],
@@ -27391,6 +27445,7 @@ ${lines.join("\n")}
       activeAgent?.cancel({ kind: "user" });
     },
     async resetSession() {
+      pendingPriorTurns = [];
       if (activeAgent) {
         activeAgent.cancel({ kind: "user" });
         await activeAgent.whenIdle().catch(() => {
