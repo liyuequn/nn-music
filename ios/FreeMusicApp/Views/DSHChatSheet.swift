@@ -106,24 +106,26 @@ struct DSHChatSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(coordinator.isDSHReady ? Color.green : Color.orange)
-                            .frame(width: 8, height: 8)
-                        Text(coordinator.isDSHReady ? "本地 DSH 就绪" : "启动中...")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    Button {
+                        coordinator.resetChat()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .accessibilityLabel("新对话")
+                }
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Text("DSH 音乐助手")
+                            .font(.headline)
+                        if !coordinator.isDSHReady {
+                            Text("内核启动中...")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 12) {
-                        Button {
-                            coordinator.resetChat()
-                        } label: {
-                            Image(systemName: "arrow.counterclockwise")
-                        }
-                        Button("完成") { dismiss() }
-                    }
+                    Button("完成") { dismiss() }
                 }
             }
         }
