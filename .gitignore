@@ -1,0 +1,8 @@
+.DS_Store
+dsh-runtime/node_modules/
+dsh-runtime/dist/*.map
+ios/.build/
+ios/.swiftpm/
+ios/build/
+ios/FreeMusic.xcodeproj/
+*.xcuserstate

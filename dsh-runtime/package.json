@@ -1,0 +1,14 @@
+{
+  "name": "freemusic-dsh-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "On-device DeepSeek Harness (dsh) Cordis runtime bundle for FreeMusic iOS WKWebView",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/runtime.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
